@@ -1,0 +1,12 @@
+{
+  "Project_A_Monolith": {
+    "tests": "7 passed",
+    "coverage": true,
+    "lines": 10460
+  },
+  "Project_B_Refactored": {
+    "tests": "9 passed",
+    "coverage": true,
+    "lines": 378
+  }
+}
