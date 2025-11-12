@@ -1,0 +1,454 @@
+{
+  "test_cases": [
+    {
+      "id": "test_001_create_normal_task",
+      "name": "Create Normal Task - Happy Path",
+      "description": "Create a simple task with all required fields and some optional fields",
+      "method": "POST",
+      "endpoint": "/tasks",
+      "input_payload": {
+        "title": "Complete Q4 Planning",
+        "description": "Finalize quarterly roadmap and goals",
+        "due_date": "2025-12-31T17:00:00",
+        "assignees": ["alice@company.com", "bob@company.com"],
+        "priority": "high",
+        "created_by": "manager@company.com",
+        "metadata": {
+          "quarter": "Q4",
+          "department": "Engineering"
+        },
+        "attachments": ["roadmap.pdf", "timeline.xlsx"]
+      },
+      "expected_status_code": 201,
+      "expected_response_contains": {
+        "id": "uuid_check",
+        "title": "Complete Q4 Planning",
+        "status": "pending",
+        "created_at": "iso_datetime_check",
+        "updated_at": "iso_datetime_check"
+      },
+      "expected_side_effects": {
+        "database": {
+          "tasks_table": "1 row inserted",
+          "task_status": "pending"
+        },
+        "notifications": {
+          "count": 2,
+          "recipients": ["alice@company.com", "bob@company.com"]
+        }
+      },
+      "pass_fail_rule": "status_code == 201 && response.id exists && database has 1 task && 2 notifications created"
+    },
+    {
+      "id": "test_002_create_minimal_task",
+      "name": "Create Minimal Task - Only Title",
+      "description": "Create a task with only the required title field",
+      "method": "POST",
+      "endpoint": "/tasks",
+      "input_payload": {
+        "title": "Review code"
+      },
+      "expected_status_code": 201,
+      "expected_response_contains": {
+        "id": "uuid_check",
+        "title": "Review code",
+        "status": "pending",
+        "assignees": [],
+        "metadata": {}
+      },
+      "expected_side_effects": {
+        "database": {
+          "tasks_table": "1 row inserted",
+          "notifications_count": 0
+      }
+      },
+      "pass_fail_rule": "status_code == 201 && response.title == 'Review code' && 0 notifications"
+    },
+    {
+      "id": "test_003_create_task_missing_title",
+      "name": "Create Task - Missing Required Field",
+      "description": "Attempt to create task without title (required field)",
+      "method": "POST",
+      "endpoint": "/tasks",
+      "input_payload": {
+        "description": "No title provided",
+        "due_date": "2025-12-01T10:00:00"
+      },
+      "expected_status_code": 400,
+      "expected_response_contains": {
+        "error": "title is required"
+      },
+      "expected_side_effects": {
+        "database": {
+          "tasks_table": "0 rows inserted"
+        }
+      },
+      "pass_fail_rule": "status_code == 400 && response.error exists && database unchanged"
+    },
+    {
+      "id": "test_004_create_task_invalid_title_type",
+      "name": "Create Task - Invalid Title Type",
+      "description": "Attempt to create task with non-string title",
+      "method": "POST",
+      "endpoint": "/tasks",
+      "input_payload": {
+        "title": 12345,
+        "description": "Title is a number"
+      },
+      "expected_status_code": 400,
+      "expected_response_contains": {
+        "error": "invalid title"
+      },
+      "expected_side_effects": {
+        "database": {
+          "tasks_table": "0 rows inserted"
+        }
+      },
+      "pass_fail_rule": "status_code == 400 && error returned && no task created"
+    },
+    {
+      "id": "test_005_create_task_title_too_long",
+      "name": "Create Task - Title Exceeds Max Length",
+      "description": "Create task with title longer than 500 characters",
+      "method": "POST",
+      "endpoint": "/tasks",
+      "input_payload": {
+        "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "description": "Very long title"
+      },
+      "expected_status_code": 400,
+      "expected_response_contains": {
+        "error": "invalid title"
+      },
+      "expected_side_effects": {
+        "database": {
+          "tasks_table": "0 rows inserted"
+        }
+      },
+      "pass_fail_rule": "status_code == 400 && no task created"
+    },
+    {
+      "id": "test_006_read_existing_task",
+      "name": "Read Existing Task",
+      "description": "Retrieve a task that was previously created",
+      "depends_on": "test_001_create_normal_task",
+      "method": "GET",
+      "endpoint": "/tasks/{task_id_from_test_001}",
+      "input_payload": null,
+      "expected_status_code": 200,
+      "expected_response_contains": {
+        "id": "matches_created_id",
+        "title": "Complete Q4 Planning",
+        "status": "pending"
+      },
+      "expected_side_effects": {},
+      "pass_fail_rule": "status_code == 200 && response.id matches created task"
+    },
+    {
+      "id": "test_007_read_nonexistent_task",
+      "name": "Read Non-Existent Task",
+      "description": "Attempt to retrieve a task that doesn't exist",
+      "method": "GET",
+      "endpoint": "/tasks/invalid-uuid-000000",
+      "input_payload": null,
+      "expected_status_code": 404,
+      "expected_response_contains": {
+        "error": "task not found"
+      },
+      "expected_side_effects": {},
+      "pass_fail_rule": "status_code == 404 && error message present"
+    },
+    {
+      "id": "test_008_list_all_tasks",
+      "name": "List All Tasks",
+      "description": "List all tasks in the system after creating multiple tasks",
+      "depends_on": ["test_001_create_normal_task", "test_002_create_minimal_task"],
+      "method": "GET",
+      "endpoint": "/tasks",
+      "input_payload": null,
+      "expected_status_code": 200,
+      "expected_response_contains": {
+        "tasks": "array_with_length_gte_2",
+        "count": "number_gte_2"
+      },
+      "expected_side_effects": {},
+      "pass_fail_rule": "status_code == 200 && count >= 2"
+    },
+    {
+      "id": "test_009_update_task_status",
+      "name": "Update Task Status",
+      "description": "Update an existing task's status from pending to in_progress",
+      "depends_on": "test_001_create_normal_task",
+      "method": "PUT",
+      "endpoint": "/tasks/{task_id_from_test_001}",
+      "input_payload": {
+        "status": "in_progress"
+      },
+      "expected_status_code": 200,
+      "expected_response_contains": {
+        "id": "matches_task_id",
+        "status": "in_progress",
+        "updated_at": "newer_than_created_at"
+      },
+      "expected_side_effects": {
+        "database": {
+          "audit_log": "UPDATE entry created"
+        }
+      },
+      "pass_fail_rule": "status_code == 200 && status == 'in_progress' && audit logged"
+    },
+    {
+      "id": "test_010_update_task_multiple_fields",
+      "name": "Update Task - Multiple Fields",
+      "description": "Update multiple fields of a task at once",
+      "depends_on": "test_001_create_normal_task",
+      "method": "PUT",
+      "endpoint": "/tasks/{task_id_from_test_001}",
+      "input_payload": {
+        "status": "completed",
+        "priority": "low",
+        "description": "Updated description"
+      },
+      "expected_status_code": 200,
+      "expected_response_contains": {
+        "status": "completed",
+        "priority": "low",
+        "description": "Updated description"
+      },
+      "expected_side_effects": {
+        "database": {
+          "audit_log": "UPDATE entry with multiple fields"
+        }
+      },
+      "pass_fail_rule": "status_code == 200 && all 3 fields updated correctly"
+    },
+    {
+      "id": "test_011_duplicate_task_with_metadata",
+      "name": "Duplicate Task - Preserve Metadata",
+      "description": "Duplicate a task and verify metadata, attachments, and notifications are copied",
+      "depends_on": "test_001_create_normal_task",
+      "method": "POST",
+      "endpoint": "/tasks/{task_id_from_test_001}/duplicate",
+      "input_payload": {
+        "include_attachments": true
+      },
+      "expected_status_code": 201,
+      "expected_response_contains": {
+        "id": "new_uuid",
+        "title": "Complete Q4 Planning (copy)",
+        "status": "pending",
+        "attachments": "includes_roadmap.pdf_and_timeline.xlsx",
+        "metadata": {
+          "duplicated_from": "matches_source_id",
+          "duplication_time": "iso_datetime_check"
+        }
+      },
+      "expected_side_effects": {
+        "database": {
+          "tasks_table": "1 new row (original unchanged)",
+          "notifications_table": "2 new rows copied from original",
+          "scheduled_jobs_table": "jobs copied if any existed"
+        }
+      },
+      "pass_fail_rule": "status_code == 201 && new task created && metadata.duplicated_from exists && attachments copied && notifications created"
+    },
+    {
+      "id": "test_012_duplicate_task_without_attachments",
+      "name": "Duplicate Task - Without Attachments",
+      "description": "Duplicate a task but exclude attachments",
+      "depends_on": "test_001_create_normal_task",
+      "method": "POST",
+      "endpoint": "/tasks/{task_id_from_test_001}/duplicate",
+      "input_payload": {
+        "include_attachments": false
+      },
+      "expected_status_code": 201,
+      "expected_response_contains": {
+        "id": "new_uuid",
+        "title": "Complete Q4 Planning (copy)",
+        "attachments": []
+      },
+      "expected_side_effects": {
+        "database": {
+          "tasks_table": "1 new row",
+          "notifications_table": "2 new rows"
+        }
+      },
+      "pass_fail_rule": "status_code == 201 && new task created && attachments list is empty"
+    },
+    {
+      "id": "test_013_get_task_notifications",
+      "name": "Get Task Notifications",
+      "description": "Retrieve all notifications associated with a task",
+      "depends_on": "test_001_create_normal_task",
+      "method": "GET",
+      "endpoint": "/tasks/{task_id_from_test_001}/notifications",
+      "input_payload": null,
+      "expected_status_code": 200,
+      "expected_response_contains": {
+        "notifications": "array_with_length_2",
+        "count": 2
+      },
+      "expected_side_effects": {},
+      "pass_fail_rule": "status_code == 200 && count == 2 && all recipients present"
+    },
+    {
+      "id": "test_014_get_task_audit_log",
+      "name": "Get Task Audit Log",
+      "description": "Retrieve audit log entries for a task",
+      "depends_on": ["test_001_create_normal_task", "test_009_update_task_status"],
+      "method": "GET",
+      "endpoint": "/tasks/{task_id_from_test_001}/audit-log",
+      "input_payload": null,
+      "expected_status_code": 200,
+      "expected_response_contains": {
+        "audit_log": "array_with_length_gte_2",
+        "count": "number_gte_2"
+      },
+      "expected_side_effects": {},
+      "pass_fail_rule": "status_code == 200 && includes CREATE and UPDATE entries"
+    },
+    {
+      "id": "test_015_delete_task",
+      "name": "Delete Task",
+      "description": "Delete a task and verify it and related data are removed",
+      "depends_on": "test_002_create_minimal_task",
+      "method": "DELETE",
+      "endpoint": "/tasks/{task_id_from_test_002}",
+      "input_payload": null,
+      "expected_status_code": 200,
+      "expected_response_contains": {
+        "message": "task deleted"
+      },
+      "expected_side_effects": {
+        "database": {
+          "tasks_table": "1 row deleted",
+          "notifications_table": "related rows deleted",
+          "scheduled_jobs_table": "related rows deleted"
+        }
+      },
+      "pass_fail_rule": "status_code == 200 && task no longer exists && related data cleaned up"
+    },
+    {
+      "id": "test_016_concurrent_task_creation",
+      "name": "Concurrent Task Creation",
+      "description": "Create multiple tasks simultaneously to test for race conditions and atomicity",
+      "method": "POST",
+      "endpoint": "/tasks",
+      "concurrent_requests": 5,
+      "input_payload_template": {
+        "title": "Concurrent Task {seq}",
+        "description": "Created in parallel",
+        "created_by": "system"
+      },
+      "expected_status_code": 201,
+      "expected_response_contains": {
+        "id": "all_unique_uuids",
+        "status": "all_pending"
+      },
+      "expected_side_effects": {
+        "database": {
+          "tasks_table": "5 rows inserted",
+          "unique_ids": "all 5 ids distinct"
+        }
+      },
+      "pass_fail_rule": "All 5 requests successful && 5 unique tasks created && no duplicates/race conditions"
+    },
+    {
+      "id": "test_017_invalid_due_date_format",
+      "name": "Create Task - Invalid Due Date",
+      "description": "Attempt to create task with malformed due date",
+      "method": "POST",
+      "endpoint": "/tasks",
+      "input_payload": {
+        "title": "Task with bad date",
+        "due_date": "not-a-date"
+      },
+      "expected_status_code": 400,
+      "expected_response_contains": {
+        "error": "invalid due_date format"
+      },
+      "expected_side_effects": {
+        "database": {
+          "tasks_table": "0 rows inserted"
+        }
+      },
+      "pass_fail_rule": "status_code == 400 && validation error"
+    },
+    {
+      "id": "test_018_invalid_assignees_type",
+      "name": "Create Task - Invalid Assignees Type",
+      "description": "Attempt to create task with non-list assignees",
+      "method": "POST",
+      "endpoint": "/tasks",
+      "input_payload": {
+        "title": "Task with bad assignees",
+        "assignees": "not-a-list"
+      },
+      "expected_status_code": 400,
+      "expected_response_contains": {
+        "error": "invalid assignees format"
+      },
+      "expected_side_effects": {
+        "database": {
+          "tasks_table": "0 rows inserted"
+        }
+      },
+      "pass_fail_rule": "status_code == 400 && validation error"
+    },
+    {
+      "id": "test_019_empty_title",
+      "name": "Create Task - Empty Title",
+      "description": "Attempt to create task with empty string title",
+      "method": "POST",
+      "endpoint": "/tasks",
+      "input_payload": {
+        "title": "",
+        "description": "Empty title"
+      },
+      "expected_status_code": 400,
+      "expected_response_contains": {
+        "error": "invalid title"
+      },
+      "expected_side_effects": {
+        "database": {
+          "tasks_table": "0 rows inserted"
+        }
+      },
+      "pass_fail_rule": "status_code == 400 && validation error"
+    },
+    {
+      "id": "test_020_metadata_preservation",
+      "name": "Complex Metadata Preservation",
+      "description": "Create task with complex nested metadata and verify it's preserved in updates and duplicates",
+      "method": "POST",
+      "endpoint": "/tasks",
+      "input_payload": {
+        "title": "Complex metadata task",
+        "description": "Test metadata preservation",
+        "metadata": {
+          "nested": {
+            "level1": {
+              "level2": "value"
+            }
+          },
+          "array_data": [1, 2, 3],
+          "tags": ["important", "urgent"]
+        }
+      },
+      "expected_status_code": 201,
+      "expected_response_contains": {
+        "metadata": {
+          "nested": "object_preserved",
+          "array_data": [1, 2, 3]
+        }
+      },
+      "expected_side_effects": {
+        "database": {
+          "tasks_table": "metadata correctly serialized"
+        }
+      },
+      "pass_fail_rule": "status_code == 201 && metadata fully preserved with structure intact"
+    }
+  ]
+}
