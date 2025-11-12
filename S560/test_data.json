@@ -1,0 +1,35 @@
+[
+  {
+    "name": "Create basic task",
+    "input": {"title":"Buy milk","due":"2025-11-15","assignees":["alice"],"notes":"2 liters"},
+    "expected_output": {"status":201},
+    "side_effects": {"task_row":"exists","scheduled_jobs":0}
+  },
+  {
+    "name": "Duplicate task preserves metadata",
+    "setup": {"create":{"title":"Team sync","due":"2025-12-01","assignees":["bob"],"attachments":[{"name":"agenda.txt","content":"a"}],"schedule":{"notify_at":"2025-11-30T09:00:00"}}},
+    "input": {"duplicate_id": 1},
+    "expected_output": {"status":201,"duplicate_preserves":["attachments","assignees"]},
+    "side_effects": {"tasks":2,"scheduled_jobs":1}
+  },
+  {
+    "name": "Edge case: missing optional fields",
+    "input": {"title":"No due field","assignees":[]},
+    "expected_output": {"status":201},
+    "side_effects": {"task_row":"exists"}
+  },
+  {
+    "name": "Failure mode: DB locked/unavailable",
+    "setup": {"db_simulate_failure": true},
+    "input": {"title":"Write report","due":"2025-11-20"},
+    "expected_output": {"status":503},
+    "side_effects": {"task_row":"not_created"}
+  },
+  {
+    "name": "Concurrency: simultaneous creates cause unique IDs but maintain idempotency",
+    "input": {"title":"Concurrent task","due":"2025-12-31"},
+    "parallel_count": 5,
+    "expected_output": {"status":201,"distinct_tasks":5},
+    "side_effects": {"tasks":5}
+  }
+]
