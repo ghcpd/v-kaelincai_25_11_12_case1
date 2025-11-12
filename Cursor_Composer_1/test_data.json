@@ -1,0 +1,256 @@
+[
+  {
+    "test_case": "normal_create_task",
+    "description": "Normal CRUD flow - Create task with all fields",
+    "input": {
+      "method": "POST",
+      "endpoint": "/tasks",
+      "payload": {
+        "title": "Complete project documentation",
+        "description": "Write comprehensive documentation for the new feature",
+        "due_date": "2025-11-15",
+        "status": "pending",
+        "priority": "high",
+        "assignees": ["alice@example.com", "bob@example.com"],
+        "tags": ["documentation", "priority"],
+        "metadata": {
+          "project": "refactor-eval",
+          "estimated_hours": 8
+        }
+      }
+    },
+    "expected_output": {
+      "status_code": 201,
+      "has_task_id": true,
+      "title": "Complete project documentation",
+      "status": "pending",
+      "priority": "high"
+    },
+    "expected_side_effects": {
+      "db_row_created": true,
+      "notifications_scheduled": 2
+    }
+  },
+  {
+    "test_case": "normal_read_task",
+    "description": "Normal CRUD flow - Read task by ID",
+    "input": {
+      "method": "GET",
+      "endpoint": "/tasks/{task_id}",
+      "requires_setup": true,
+      "setup_task_id": "from_previous_test"
+    },
+    "expected_output": {
+      "status_code": 200,
+      "has_task_id": true,
+      "has_title": true
+    },
+    "expected_side_effects": {}
+  },
+  {
+    "test_case": "normal_update_task",
+    "description": "Normal CRUD flow - Update task",
+    "input": {
+      "method": "PUT",
+      "endpoint": "/tasks/{task_id}",
+      "requires_setup": true,
+      "payload": {
+        "title": "Complete project documentation - Updated",
+        "status": "in_progress",
+        "priority": "urgent"
+      }
+    },
+    "expected_output": {
+      "status_code": 200,
+      "title": "Complete project documentation - Updated",
+      "status": "in_progress",
+      "priority": "urgent"
+    },
+    "expected_side_effects": {
+      "updated_at_changed": true
+    }
+  },
+  {
+    "test_case": "normal_delete_task",
+    "description": "Normal CRUD flow - Delete task",
+    "input": {
+      "method": "DELETE",
+      "endpoint": "/tasks/{task_id}",
+      "requires_setup": true
+    },
+    "expected_output": {
+      "status_code": 200,
+      "message": "Task deleted successfully"
+    },
+    "expected_side_effects": {
+      "db_row_deleted": true,
+      "notifications_cancelled": true
+    }
+  },
+  {
+    "test_case": "duplicate_task_preserves_metadata",
+    "description": "Duplicate task preserves attachments, metadata and scheduled notifications",
+    "input": {
+      "method": "POST",
+      "endpoint": "/tasks/{task_id}/duplicate",
+      "requires_setup": true,
+      "setup_steps": [
+        {
+          "action": "create_task",
+          "payload": {
+            "title": "Original Task",
+            "description": "Task with attachments",
+            "due_date": "2025-11-20",
+            "assignees": ["charlie@example.com"],
+            "tags": ["important"],
+            "metadata": {"key": "value"}
+          }
+        },
+        {
+          "action": "add_attachment",
+          "payload": {
+            "filename": "document.pdf",
+            "file_size": 1024
+          }
+        }
+      ],
+      "payload": {
+        "title": "Duplicated Task"
+      }
+    },
+    "expected_output": {
+      "status_code": 200,
+      "title": "Duplicated Task",
+      "assignees": ["charlie@example.com"],
+      "tags": ["important"],
+      "metadata": {"key": "value"},
+      "attachment_count": 1
+    },
+    "expected_side_effects": {
+      "attachments_copied": true,
+      "notifications_scheduled": 2
+    }
+  },
+  {
+    "test_case": "edge_case_missing_optional_fields",
+    "description": "Edge case - Create task with only required fields",
+    "input": {
+      "method": "POST",
+      "endpoint": "/tasks",
+      "payload": {
+        "title": "Minimal Task"
+      }
+    },
+    "expected_output": {
+      "status_code": 201,
+      "has_task_id": true,
+      "title": "Minimal Task",
+      "status": "pending",
+      "priority": "medium",
+      "description": "",
+      "due_date": null
+    },
+    "expected_side_effects": {
+      "db_row_created": true
+    }
+  },
+  {
+    "test_case": "edge_case_long_text_fields",
+    "description": "Edge case - Extremely long text fields",
+    "input": {
+      "method": "POST",
+      "endpoint": "/tasks",
+      "payload": {
+        "title": "A" * 500,
+        "description": "B" * 10000
+      }
+    },
+    "expected_output": {
+      "status_code": 201,
+      "title_length": 500,
+      "description_length": 10000
+    },
+    "expected_side_effects": {
+      "db_row_created": true
+    }
+  },
+  {
+    "test_case": "edge_case_invalid_types",
+    "description": "Edge case - Non-string types for fields that should be strings",
+    "input": {
+      "method": "POST",
+      "endpoint": "/tasks",
+      "payload": {
+        "title": 12345,
+        "description": ["not", "a", "string"]
+      }
+    },
+    "expected_output": {
+      "status_code": 400,
+      "has_error": true,
+      "error_contains": "must be a string"
+    },
+    "expected_side_effects": {}
+  },
+  {
+    "test_case": "failure_mode_duplicate_key",
+    "description": "Failure mode - Attempt to create task with duplicate ID (should not happen in normal flow)",
+    "input": {
+      "method": "POST",
+      "endpoint": "/tasks",
+      "payload": {
+        "title": "Task 1"
+      }
+    },
+    "expected_output": {
+      "status_code": 201
+    },
+    "expected_side_effects": {
+      "db_row_created": true
+    },
+    "note": "Duplicate key test would require direct DB manipulation"
+  },
+  {
+    "test_case": "concurrency_simultaneous_creates",
+    "description": "Concurrency - Simultaneous creates to verify idempotency",
+    "input": {
+      "method": "POST",
+      "endpoint": "/tasks",
+      "concurrent_requests": 5,
+      "payload": {
+        "title": "Concurrent Task {index}",
+        "description": "Testing concurrent creation"
+      }
+    },
+    "expected_output": {
+      "all_status_codes": [201],
+      "unique_task_ids": 5
+    },
+    "expected_side_effects": {
+      "db_rows_created": 5
+    }
+  },
+  {
+    "test_case": "concurrency_simultaneous_updates",
+    "description": "Concurrency - Simultaneous updates to verify race conditions",
+    "input": {
+      "method": "PUT",
+      "endpoint": "/tasks/{task_id}",
+      "requires_setup": true,
+      "concurrent_requests": 3,
+      "payload_variations": [
+        {"status": "in_progress"},
+        {"priority": "urgent"},
+        {"title": "Updated Title"}
+      ]
+    },
+    "expected_output": {
+      "all_status_codes": [200],
+      "final_state_consistent": true
+    },
+    "expected_side_effects": {
+      "last_update_wins": true
+    }
+  }
+]
+

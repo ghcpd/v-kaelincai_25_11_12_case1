@@ -1,0 +1,7 @@
+# Requirements for Project B - Refactored
+# Python 3.8+
+
+# No external dependencies required - uses only standard library
+# SQLite3 is included with Python
+# threading, json, datetime, uuid, hashlib are all standard library
+
