@@ -1,0 +1,37 @@
+[
+  {
+    "id": "create_basic",
+    "description": "Create basic task",
+    "input": {"title": "Basic Task","due": "2025-11-13","assignees": ["alice"], "attachments": [], "notify": true},
+    "expected": {"status": 201, "keys": ["id", "title", "due", "assignees"]},
+    "side_effects": {"db_rows": 1, "scheduled_notifications": 1}
+  },
+  {
+    "id": "duplicate_task",
+    "description": "Duplicate task preserves attachments and metadata",
+    "input": {"title": "Original Task","due": "2025-11-14","assignees": ["bob"], "attachments": ["file1.txt"], "metadata": {"priority":"high"}, "notify": true},
+    "expected": {"status": 201, "duplicate_status": 201, "preserve_fields": ["attachments","metadata"]},
+    "side_effects": {"db_rows": 2, "scheduled_notifications": 2}
+  },
+  {
+    "id": "missing_optional",
+    "description": "Missing optional fields handled gracefully",
+    "input": {"title": "No Assignees Task","due": "2025-11-15"},
+    "expected": {"status": 201, "keys": ["id", "title", "due"], "assignees": []},
+    "side_effects": {"db_rows": 1}
+  },
+  {
+    "id": "long_text",
+    "description": "Extremely long text fields handled",
+    "input": {"title": "L" * 2000, "due": "2025-11-16", "assignees": ["charlie"]},
+    "expected": {"status": 201, "title_length": 2000},
+    "side_effects": {"db_rows": 1}
+  },
+  {
+    "id": "concurrency",
+    "description": "Concurrent creates produce separate tasks and idempotent behavior",
+    "input": {"title": "Concurrent Task","due": "2025-11-17","assignees": ["dan"]},
+    "expected": {"status": 201, "count": 5},
+    "side_effects": {"db_rows": 5}
+  }
+]
