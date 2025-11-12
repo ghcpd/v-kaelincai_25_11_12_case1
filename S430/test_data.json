@@ -1,0 +1,37 @@
+[
+  {
+    "name": "basic_create",
+    "input": {"title": "Task A", "due": "2026-01-01", "assignees": ["alice"], "metadata": {"priority": "low"}},
+    "expected": {"status": 201},
+    "side_effects": {"db_rows": 1, "scheduled": 0},
+    "pass_rule": "status_match_and_db_count"
+  },
+  {
+    "name": "duplicate_preserve_meta",
+    "input": {"title": "Task B", "due": "2026-01-05", "metadata": {"tags": ["x"]}, "attachments": [{"name": "f1"}], "schedule_notification": "2026-01-04T00:00:00"},
+    "expected": {"status": 201},
+    "side_effects": {"db_rows": 2, "scheduled": 1},
+    "pass_rule": "duplicate_preserves_metadata_and_scheduling"
+  },
+  {
+    "name": "missing_optional_fields",
+    "input": {"title": "Task C"},
+    "expected": {"status": 201},
+    "side_effects": {"db_rows": 1, "scheduled": 0},
+    "pass_rule": "status_and_defaults"
+  },
+  {
+    "name": "long_text_edge",
+    "input": {"title": "T" * 5000, "description": "D" * 20000},
+    "expected": {"status": 201},
+    "side_effects": {"db_rows": 1},
+    "pass_rule": "long_text_stored"
+  },
+  {
+    "name": "concurrent_creates",
+    "input": [{"title": "C1"}, {"title": "C2"}, {"title": "C3"}],
+    "expected": [{"status": 201}, {"status": 201}, {"status": 201}],
+    "side_effects": {"db_rows": 3},
+    "pass_rule": "idempotent_and_no_duplicates"
+  }
+]
